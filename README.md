@@ -9,11 +9,19 @@ Last updated: 2025-09-17
 > **Warning: Demo scope**
 > This example is based on a `public network site and is intended for demonstration purposes only`. It shows how several Azure resources can work together to achieve the desired result. Review [Important Considerations for Production Environment](#important-considerations-for-production-environment) before adapting it. These demos are intended as a guide and are based on personal experience. For official guidance, support, or more detailed information, refer to Microsoft's official documentation or [Microsoft Sales and Support](https://support.microsoft.com/contactus?ContactUsExperienceEntryPointAssetId=S.HP.SMC-HOME).
 
+> **Warning: Historical function sample**
+> Do not deploy the code below or its matching source unchanged. It logs PDF
+> text and invoice data, suppresses processing failures, creates database
+> resources with an account key, and does not populate the configured
+> `/invoice_number` partition key. Review privacy, credentials, partitioning,
+> provisioning, error handling, retries, and idempotency before testing.
+> `pdfminer.six` extracts embedded text; it is not OCR for scanned images.
+
 <details markdown="1">
 <summary><b>List of References</b> (Click to expand)</summary>
 
 - [Power Apps pricing](https://www.microsoft.com/en-us/power-platform/products/power-apps/)
-- [Create a Fabric data agent (preview)](https://learn.microsoft.com/en-us/fabric/data-science/how-to-create-data-agent) `enables users to interact with data stored in lakehouses, warehouses, Power BI semantic models, and KQL databases using natural language queries`. Key prerequisites include having a paid Fabric capacity, enabling specific tenant settings, and ensuring data sources are accessible.
+- [Create a Fabric data agent](https://learn.microsoft.com/en-us/fabric/data-science/how-to-create-data-agent) `enables users to interact with data stored in lakehouses, warehouses, Power BI semantic models, and KQL databases using natural language queries`. Key prerequisites include having a paid Fabric capacity, enabling specific tenant settings, and ensuring data sources are accessible.
   - To create a data agent, users navigate to their workspace, select the data agent option, and configure it by adding `up to five data sources`. Users can ask questions in plain English, and the system translates these into structured queries (SQL, DAX, KQL) to retrieve data. The document outlines the process for creating, configuring, and sharing the data agent, including providing instructions and example queries to enhance performance.
   - The data agent operates under the user’s Microsoft Entra ID permissions, ensuring secure access to data. `It does not support complex reasoning or advanced analytics, focusing instead on retrieving structured data based on user queries`. Users can publish their data agent for colleagues to use after testing its performance. We can extend this with [Extend your agent with Model Context Protocol](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agent-extend-action-mcp) allows users to connect to existing knowledge servers and data sources, providing access to resources, tools, and predefined prompts for specific tasks.
 
@@ -210,6 +218,11 @@ flowchart LR
 
 ## Function App Hosting Options 
 
+> The tables are illustrative, not current limits or guarantees. Review the
+> [Functions hosting comparison](https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale)
+> for current quotas and networking. Linux Consumption is scheduled to retire
+> September 30, 2028; evaluate Flex Consumption for new Linux applications.
+
 > In the context of Azure Function Apps, a `hosting option refers to the plan you choose to run your function app`. This choice affects how your function app is scaled, the resources available to each function app instance, and the support for advanced functionalities like virtual network connectivity and container support.
 
 > **Tip: Hosting option terms**
@@ -241,7 +254,7 @@ flowchart LR
 |--------|-------------|
 | **Scale to Zero** | `Yes` |
 | **Scale Behavior** | `Event-driven` |
-| **Virtual Networking** | `Optional` |
+| **Virtual Networking** | `Outbound VNet integration not supported` |
 | **Dedicated Compute & Reserved Cold Start** | `No` |
 | **Max Scale Out (Instances)** | `200` |
 | **Example AI Use Cases** | `Lightweight AI APIs`, `scheduled AI tasks`, `low-traffic AI event processing`. Great for sentiment analysis, simple image recognition, and batch ML tasks. |
@@ -281,7 +294,7 @@ flowchart LR
 
 | Feature | Description |
 |--------|-------------|
-| **Scale to Zero** | `No` |
+| **Scale to Zero** | `Possible when minimum replicas are set to zero` |
 | **Scale Behavior** | `Containerized microservices environment` |
 | **Virtual Networking** | `Yes` |
 | **Dedicated Compute & Reserved Cold Start** | `Yes` |
@@ -423,7 +436,9 @@ flowchart LR
    <img width="550" alt="image" src="https://github.com/user-attachments/assets/352c95c7-bf6a-4e1d-937b-98dc018b69a4">
 
 > **Important: Managed identity and RBAC**
-> This example uses a system-assigned managed identity to assign role-based access control (RBAC).
+> A system-assigned managed identity can be used with supported RBAC
+> configurations, but the historical code below uses a Cosmos DB account key.
+> Granting an identity roles does not make that code use identity authentication.
 >
 > <img width="550" alt="Function App managed identity configuration" src="https://github.com/user-attachments/assets/dd5ce062-9720-40d3-b860-778048c38e6c">
 
@@ -435,16 +450,19 @@ flowchart LR
 
    <img width="550" alt="image" src="https://github.com/user-attachments/assets/dcfdd7f0-f7a6-4829-876a-87383887e0e2">
 
-- Also add `Cosmos DB Operator`, `DocumentDB Account Contributor`, `Cosmos DB Account Reader Role`, `Contributor`:
+- Do not assign broad management roles to the Function App by default.
+  Provision database resources separately and use only the required
+  [Cosmos DB data-plane permissions](https://learn.microsoft.com/en-us/azure/cosmos-db/nosql/security/how-to-grant-data-plane-role-based-access)
+  at the appropriate scope when updating the code to use managed identity.
 
    <img width="550" alt="image" src="https://github.com/user-attachments/assets/3ef8a8ae-4a98-4d1f-9ff0-61ac2829ebf9">
 
-- To assign the `Microsoft.DocumentDB/databaseAccounts/readMetadata` permission, you need to create a custom role in Azure Cosmos DB. This permission is required for accessing metadata in Cosmos DB. Click [here to understand more about it](https://learn.microsoft.com/en-us/azure/cosmos-db/nosql/security/how-to-grant-data-plane-role-based-access?tabs=built-in-definition%2Ccsharp&pivots=azure-interface-cli#prepare-role-definition).
+- The built-in Cosmos DB data-plane roles include `readMetadata`; a custom role is not always necessary. Choose a role and scope based on the operations required.
 
     | **Aspect**         | **Data Plane Access**                                                                 | **Control Plane Access**                                                                 |
     |--------------------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
     | **Scope**          | Focuses on `data operations` within databases and containers. This includes actions such as reading, writing, and querying data in your databases and containers. | Focuses on `management operations` at the account level. This includes actions such as creating, deleting, and configuring databases and containers. |
-    | **Roles**          | - `Cosmos DB Built-in Data Reader`: Provides read-only access to data within the databases and containers. <br> - `Cosmos DB Built-in Data Contributor`: Allows read and write access to data within the databases and containers. <br> - `Cosmos DB Built-in Data Owner`: Grants full access to manage data within the databases and containers. | - `Contributor`: Grants full access to manage all Azure resources, including Cosmos DB. <br> - `Owner`: Grants full access to manage all resources, including the ability to assign roles in Azure RBAC. <br> - `Cosmos DB Account Contributor`: Allows management of Cosmos DB accounts, including creating and deleting databases and containers. <br> - `Cosmos DB Account Reader`: Provides read-only access to Cosmos DB account metadata. |
+    | **Roles**          | Built-in Data Reader and Data Contributor grant data operations within their assigned scope. | Management roles control supported account operations; they do not automatically grant NoSQL data-plane access. |
     | **Permissions**    | - `Reading documents` <br> - `Writing documents` <br> - Managing data within containers. | - `Creating or deleting databases and containers` <br> - Configuring settings <br> - Managing account-level configurations. |
     | **Authentication** | Uses `Azure Active Directory (AAD) tokens` or `resource tokens` for authentication.                      | Uses `Azure Active Directory (AAD)` for authentication.                                 |
 
@@ -456,7 +474,7 @@ flowchart LR
 
 2. **List Role Definitions**: Run the following command to list all of the role definitions associated with your Azure Cosmos DB for NoSQL account. Review the output and locate the role definition named `Cosmos DB Built-in Data Contributor`.
 
-     ```powershell
+     ```bash
      az cosmosdb sql role definition list \
          --resource-group "<your-resource-group>" \
          --account-name "<your-account-name>"
@@ -466,7 +484,7 @@ flowchart LR
     
 3. **Get Cosmos DB Account ID**: Run this command to get the ID of your Cosmos DB account. Record the value of the `id` property as it is required for the next step.
 
-     ```powershell
+     ```bash
      az cosmosdb show --resource-group "<your-resource-group>" --name "<your-account-name>" --query "{id:id}"
      ```
 
@@ -480,13 +498,13 @@ flowchart LR
     
      <img width="750" alt="image" src="https://github.com/user-attachments/assets/f3426130-2de5-46a0-96f0-4c6e15e57975">
 
-4. **Assign the Role**: Assign the new role using `az cosmosdb sql role assignment create`. Use the previously recorded role definition ID for the `--role-definition-id` argument, the unique identifier for your identity for the `--principal-id` argument, and your `account's ID and the Function App` for the `--scope` argument. You need to do this for both the Function App to read metadata from Cosmos DB and your ID to access and view the information.
+4. **Assign the Role**: Assign the appropriate role using `az cosmosdb sql role assignment create`. Use the role definition ID, the identity's principal ID, and the narrowest applicable account, database, or container scope. Assign user access separately only if needed.
   
      > You can extract the `principal-id`, from `Identity` of the `Function App`:
     
       <img width="550" alt="image" src="https://github.com/user-attachments/assets/89c524ce-a392-4507-90ad-19becddff923">
     
-     ```powershell
+     ```bash
      az cosmosdb sql role assignment create \
          --resource-group "<your-resource-group>" \
          --account-name "<your-account-name>" \
@@ -503,7 +521,7 @@ flowchart LR
 
 5. **Verify Role Assignment**: Use `az cosmosdb sql role assignment list` to list all role assignments for your Azure Cosmos DB for NoSQL account. Review the output to ensure your role assignment was created.
     
-     ```powershell
+     ```bash
      az cosmosdb sql role assignment list \
          --resource-group "<your-resource-group>" \
          --account-name "<your-account-name>"
@@ -739,7 +757,7 @@ pdfminer.six
 azure-cosmos==4.3.0
 ```
 
-- Since this function has already been tested, you can deploy your code to the function app in your subscription. If you want to test, you can use run your function locally for testing.
+- The historical sample requires the corrections described above and end-to-end testing before deployment. Never use real invoices in an unvalidated demo.
   - Click on the `Azure` icon.
   - Under `workspace`, click on the `Function App` icon.
   - Click on `Deploy to Azure`.
